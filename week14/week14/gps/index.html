@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>GPS 좌표 지도</title>
+
+  <!-- Leaflet 지도 라이브러리 -->
+  <link
+    rel="stylesheet"
+    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+    integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
+    crossorigin=""
+  />
+
+  <style>
+    body {
+      margin: 0;
+      font-family: Arial, sans-serif;
+    }
+
+    h2 {
+      margin: 14px 18px;
+    }
+
+    #status {
+      margin: 0 18px 12px;
+      color: #333;
+    }
+
+    #map {
+      width: 100%;
+      height: 82vh;
+    }
+  </style>
+</head>
+<body>
+  <h2>GPS 이동 경로 지도</h2>
+  <p id="status">GPS 데이터를 불러오는 중입니다...</p>
+  <div id="map"></div>
+
+  <script
+    src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+    integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
+    crossorigin=""
+  ></script>
+
+  <script>
+    // 기본 지도 위치 (GPS 데이터 로딩 후 자동으로 이동)
+    const map = L.map('map').setView([42.3634, -71.098465], 16);
+
+    // OpenStreetMap 타일 지도
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 19,
+      attribution: '&copy; OpenStreetMap contributors'
+    }).addTo(map);
+
+    async function loadGPSData() {
+      const status = document.getElementById('status');
+
+      try {
+        // index.html과 같은 폴더에 gpsdata.json 파일이 있어야 합니다.
+        const response = await fetch('./gpsdata.json');
+
+        if (!response.ok) {
+          throw new Error('gpsdata.json 파일을 찾을 수 없습니다. (HTTP ' + response.status + ')');
+        }
+
+        const gpsData = await response.json();
+
+        if (!Array.isArray(gpsData) || gpsData.length === 0) {
+          throw new Error('JSON 배열에 GPS 데이터가 없습니다.');
+        }
+
+        const path = [];
+
+        gpsData.forEach((point, index) => {
+          const lat = Number(point.latitude);
+          // 기존 데이터의 오타 longtitude와 올바른 longitude 모두 지원
+          const lon = Number(point.longitude ?? point.longtitude);
+
+          if (!Number.isFinite(lat) || !Number.isFinite(lon)) {
+            console.warn('좌표가 올바르지 않아 건너뜁니다:', index, point);
+            return;
+          }
+
+          const position = [lat, lon];
+          path.push(position);
+
+          // GPS 좌표마다 마커 표시
+          L.marker(position)
+            .addTo(map)
+            .bindPopup(
+              '<b>GPS 지점 ' + (index + 1) + '</b><br>' +
+              '위도: ' + lat + '<br>' +
+              '경도: ' + lon + '<br>' +
+              '정보: ' + (point.info ?? '정보 없음')
+            );
+        });
+
+        if (path.length === 0) {
+          throw new Error('표시할 수 있는 유효한 좌표가 없습니다.');
+        }
+
+        // GPS 좌표를 순서대로 연결하여 이동 경로 표시
+        const route = L.polyline(path, {
+          color: 'red',
+          weight: 4,
+          opacity: 0.8
+        }).addTo(map);
+
+        // 전체 GPS 경로가 지도에 보이도록 확대/축소
+        map.fitBounds(route.getBounds(), { padding: [30, 30] });
+
+        status.textContent = 'GPS 데이터 ' + path.length + '개를 지도에 표시했습니다.';
+      } catch (error) {
+        console.error(error);
+        status.textContent = '오류: ' + error.message;
+      }
+    }
+
+    loadGPSData();
+  </script>
+</body>
+</html>
